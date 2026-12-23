@@ -126,6 +126,8 @@ def _key_vendor(spec: str) -> str | None:
         "lmstudio",
         "vllm",
         "openai-compatible",
+        "openai-realtime-compatible",
+        "realtime-compatible",
         "whisper-local",
         "chatgpt",
         "codex",
@@ -151,6 +153,8 @@ def _key_vendor(spec: str) -> str | None:
         "openai-responses": "openai",
         "openai-realtime": "openai",
         "realtime": "openai",
+        "grok": "xai",
+        "grok-realtime": "xai",
         "qwen": "dashscope",
         "qwen-omni": "dashscope",
     }.get(vendor, vendor)
