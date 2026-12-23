@@ -142,6 +142,7 @@ class WireGate(SafetyGate):
 
         self.held = session.held
         self.line = session.typed_line
+        self.last_timed_out = False
 
     def reported_held(self) -> set[str]:
         """Keys the client says are down (client.state `held`), named as the
@@ -191,10 +192,12 @@ class WireGate(SafetyGate):
             summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
             countdown_s=60,
         )
+        self.last_timed_out = approved is None
         await s.label("Working")
         return approved is True
 
     async def finalize(self, cmd, v):
+        self.last_timed_out = False
         v = self.ordered_verdict(cmd, v)
         s = self.s
         await s.emit(
@@ -204,7 +207,11 @@ class WireGate(SafetyGate):
             risk=v.risk,
             reason=v.reason,
         )
-        return await super().finalize(cmd, v)
+        out = await super().finalize(cmd, v)
+        if out.action == "deny" and self.last_timed_out:
+            out.reason = out.reason.removesuffix(" (not confirmed)") + " (confirmation expired)"
+            self.last_timed_out = False
+        return out
 
 
 class DryRunOnly(ValueError):
@@ -579,7 +586,10 @@ class SessionBrain(Brain):
                 self._recoveries += 1
                 self.feedback.append(f"{cmd.raw} did not run ({error.split(':')[0]}): {hint}")
             else:
-                self.killswitch.trigger(timing.extra.get("stop_reason") or "command failed or denied")
+                reason = timing.extra.get("stop_reason")
+                if not reason and isinstance(error, str) and "confirmation expired" in error:
+                    reason = "confirmation expired"
+                self.killswitch.trigger(reason or "command failed or denied")
         elif cmd.verb == "note":
             await s.publish_tasks()
         elif cmd.verb in MUTATING:
